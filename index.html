@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>陽明國中 116 會考班級團購選書小幫手</title>
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <!-- School Internal Notice Bar -->
+  <div class="top-notice">
+    陽明國中三年級校內班級團購選書輔助（捷勝升學書局・團訂 6～65 折）｜本頁僅供學生與家長討論試算，無對外販售
+  </div>
+
+  <!-- Original 2-Column Academic Navy & Gold Hero -->
+  <header class="ym-hero">
+    <div class="container hero-grid">
+      <div class="hero-left">
+        <span class="school-chip">陽明國中 3 年級｜116 會考校內團購專屬</span>
+        <h1>116 會考班級團購<br />選書＆試算小幫手</h1>
+        <p class="hero-lead">
+          完整整合本次發放的三張班級訂購單（應用題彙編、年度式歷屆、主題式歷屆）共 <strong>14 大系列・95 項書目</strong>。幫學生與家長在家快速比較規格、試算套書優惠與贈品，一鍵產出班級確認清單。
+        </p>
+        <div class="hero-btns">
+          <a href="#recommenderSection" class="btn-gold">開始 30 秒個人化推薦 →</a>
+          <a href="#catalogSection" class="btn-outline-light">直接勾選三張訂購單</a>
+        </div>
+      </div>
+
+      <div class="hero-right">
+        <div class="countdown-card">
+          <div class="cd-top">
+            <span class="cd-label">116 國中教育會考倒數</span>
+            <span class="cd-date" id="heroExamDate">2027/5/15（六）– 5/16（日）</span>
+          </div>
+          <div class="cd-number-row">
+            <strong id="heroDays">--</strong>
+            <span>天</span>
+          </div>
+          <div class="cd-phase" id="heroPhaseBadge">目前階段：二模實戰期（應用題彙編＋弱科補強）</div>
+          <div class="cd-highlights">
+            <div class="cd-hi">
+              <b>6～65 折</b>
+              <span>班級團購優惠價</span>
+            </div>
+            <div class="cd-hi">
+              <b>NT$943 特案</b>
+              <span>翰林 3800 國數自社 4 科視同套書</span>
+            </div>
+            <div class="cd-hi">
+              <b>照單分類</b>
+              <span>依三張紙本訂購單彙整</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Sticky Section Navigation -->
+  <nav class="section-nav" aria-label="頁面區塊導覽">
+    <div class="container nav-inner" id="tocNav">
+      <a href="#sec-notes" class="nav-pill active">選書三件事</a>
+      <a href="#sec-roadmap" class="nav-pill">四階段月曆</a>
+      <a href="#sec-overview" class="nav-pill">三張書單總覽</a>
+      <a href="#sec-levels" class="nav-pill">各科參考方向</a>
+      <a href="#recommenderSection" class="nav-pill accent">30 秒選書推薦</a>
+      <a href="#catalogSection" class="nav-pill">完整團購勾選</a>
+      <a href="#sec-faq" class="nav-pill">常見疑問</a>
+      <a href="#sec-reading" class="nav-pill">深度攻略</a>
+    </div>
+  </nav>
+
+  <div class="container page-wrap">
+    <!-- Section 1: 選書前先弄懂三件事 -->
+    <section class="panel" id="sec-notes">
+      <div class="panel-head">
+        <h2>選書前先弄懂三件事</h2>
+        <p class="muted">先對齊練習目標，再照這三張班級團購單挑書，省錢又寫得完。</p>
+      </div>
+      <div class="notes-grid" id="prepNotesGrid"></div>
+    </section>
+
+    <!-- Section 2: 倒數四階段實戰月曆 -->
+    <section class="panel" id="sec-roadmap">
+      <div class="panel-head">
+        <h2>國三倒數四階段備考月曆</h2>
+        <p class="muted">依現在到 5/15 會考的實際剩餘時間安排，讓每一本買回來的題本與歷屆都派上用場。</p>
+      </div>
+      <div class="roadmap-grid" id="roadmapGrid"></div>
+    </section>
+
+    <!-- Section 3: 三張書單總覽（純向量書封卡） -->
+    <section class="panel" id="sec-overview">
+      <div class="panel-head">
+        <h2>本次三張訂購單書目總覽</h2>
+        <p class="muted">點擊任意系列卡片，直接跳轉下方完整團購勾選區並切換到對應表單。</p>
+      </div>
+      <div id="overviewShelves" class="overview-shelves"></div>
+    </section>
+
+    <!-- Section 4: 依各科現況找參考方向 -->
+    <section class="panel" id="sec-levels">
+      <div class="panel-head">
+        <h2>依各科段考現況找參考方向</h2>
+        <p class="muted">建議依各科最近一次段考表現分開看，不必強求五科全部買同一家。</p>
+      </div>
+      <div class="table-scroll">
+        <table class="guide-table" id="levelTable"></table>
+      </div>
+    </section>
+
+    <!-- Section 5: 30 秒個人化團購推薦 -->
+    <section class="rec-studio" id="recommenderSection">
+      <div class="rec-grid">
+        <div class="rec-controls">
+          <span class="studio-tag">互動試算工具</span>
+          <h2>30 秒個人化團購推薦</h2>
+          <p class="muted" style="margin-bottom: 16px;">勾選你的練習需求與科目，右側立即整理最划算的團購組合。</p>
+
+          <div class="q-block">
+            <div class="q-title"><span class="step-dot">1</span>想買哪幾張訂購單？（可複選）</div>
+            <div class="stage-stack" id="wizTypes">
+              <button type="button" class="stage-opt active" data-val="mock">
+                <span class="stage-tag">表單一</span>
+                <div>
+                  <strong>會考應用題彙編</strong>
+                  <small>跟著模擬考進度刷題，練速度與找失分單元</small>
+                </div>
+              </button>
+              <button type="button" class="stage-opt active" data-val="yearly">
+                <span class="stage-tag">表單二</span>
+                <div>
+                  <strong>116 年度式歷屆試題</strong>
+                  <small>考前嚴格計時寫整回真題，熟悉會考節奏</small>
+                </div>
+              </button>
+              <button type="button" class="stage-opt" data-val="topic">
+                <span class="stage-tag">表單三</span>
+                <div>
+                  <strong>116 主題式歷屆試題</strong>
+                  <small>按單元拆解歷屆考題，集中補強弱科章節</small>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <div class="q-block">
+            <div class="q-title">
+              <span class="step-dot">2</span>想購買的科目
+              <button type="button" class="link-btn" id="wizSelectAllSubj">五科全選</button>
+              <button type="button" class="link-btn" id="wizSelect4Subj">陽明4科（國數自社）</button>
+            </div>
+            <div class="chip-row" id="wizSubjects">
+              <button type="button" class="chip-sm active" data-val="國文">國文</button>
+              <button type="button" class="chip-sm active" data-val="英文">英文</button>
+              <button type="button" class="chip-sm active" data-val="數學">數學</button>
+              <button type="button" class="chip-sm active" data-val="自然">自然</button>
+              <button type="button" class="chip-sm active" data-val="社會">社會</button>
+            </div>
+            <div class="sub-split-box">
+              <label class="checkbox-inline">
+                <input type="checkbox" id="wizSplitToggle" />
+                <span>只打算單補自然或社會的特定分科（生物／理化／地科／歷史／地理／公民）</span>
+              </label>
+              <div class="chip-row hidden" id="wizSubSubjects">
+                <button type="button" class="chip-xs" data-val="生物">生物</button>
+                <button type="button" class="chip-xs" data-val="理化">理化</button>
+                <button type="button" class="chip-xs" data-val="地科">地科</button>
+                <button type="button" class="chip-xs" data-val="理化地科">理化地科</button>
+                <button type="button" class="chip-xs" data-val="歷史">歷史</button>
+                <button type="button" class="chip-xs" data-val="地理">地理</button>
+                <button type="button" class="chip-xs" data-val="公民">公民</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="q-block">
+            <div class="q-title"><span class="step-dot">3</span>目前學習現況</div>
+            <div class="chip-row" id="wizLevel">
+              <button type="button" class="chip-sm" data-val="60↓">基礎鞏固（60↓）</button>
+              <button type="button" class="chip-sm" data-val="60–70">穩中求進（60–70）</button>
+              <button type="button" class="chip-sm active" data-val="70–85">邁向精熟（70–85）</button>
+              <button type="button" class="chip-sm" data-val="85↑">頂尖拔尖（85↑）</button>
+            </div>
+          </div>
+
+          <div class="q-block">
+            <div class="q-title"><span class="step-dot">4</span>個人選書偏好（選填・可複選）</div>
+            <div class="chip-row" id="wizPrefs">
+              <button type="button" class="chip-sm" data-val="video">需要影音解說</button>
+              <button type="button" class="chip-sm" data-val="literacy">加強素養題型</button>
+              <button type="button" class="chip-sm" data-val="short_years">優先寫近 5–6 屆</button>
+              <button type="button" class="chip-sm" data-val="bundle_value">重視贈品與 CP 值</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: Recommendation Summary Card -->
+        <div class="rec-board-wrap">
+          <div class="rec-board" id="recBoard"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 6: Full 3-Form Catalog + Sticky Order Cart -->
+    <div class="main-layout" id="catalogSection">
+      <div class="content-col">
+        <section class="panel catalog-panel">
+          <div class="panel-head">
+            <h2>三張班級訂購單完整勾選</h2>
+            <p class="muted">完全對照紙本班級訂購單欄位，點選科目立即加入右側試算單。</p>
+          </div>
+
+          <div class="tabs-bar" role="tablist" id="orderTabs"></div>
+          <div class="tab-banner" id="tabBanner"></div>
+          <div class="comp-box" id="compBox"></div>
+
+          <div class="filter-bar">
+            <span class="filter-label">科目篩選：</span>
+            <div class="chip-row" id="subjectFilter"></div>
+          </div>
+
+          <div class="series-list" id="seriesList"></div>
+        </section>
+
+        <!-- Section 7: 常見疑問 -->
+        <section class="panel" id="sec-faq">
+          <div class="panel-head">
+            <h2>家長與學生常見疑問</h2>
+          </div>
+          <div class="faq-list" id="faqList"></div>
+        </section>
+
+        <!-- Section 8: 站內深度攻略 -->
+        <section class="panel" id="sec-reading">
+          <div class="panel-head">
+            <h2>陽明校內選書深度攻略</h2>
+            <p class="muted">點擊即可於站內直接展開閱讀，不跳離頁面、不影響已選書單。</p>
+          </div>
+          <div class="reading-list" id="readingList"></div>
+        </section>
+      </div>
+
+      <!-- Sticky Order Cart Sidebar -->
+      <aside class="cart-col" id="cartCol">
+        <div class="cart-panel">
+          <div class="cart-head">
+            <div>
+              <h2>班級團購試算單</h2>
+              <p class="muted" id="cartSubtitle">尚未選擇書籍</p>
+            </div>
+            <button type="button" class="btn-ghost-sm" id="clearCartBtn">清空</button>
+          </div>
+
+          <div class="student-info">
+            <div class="field-row">
+              <label>3 年 <input type="text" id="studentClass" placeholder="班" maxlength="4" /> 班</label>
+              <label>座號 <input type="text" id="studentSeat" placeholder="號" maxlength="3" /></label>
+              <label class="grow">姓名 <input type="text" id="studentName" placeholder="請填全名（送單必填）" maxlength="10" /></label>
+            </div>
+          </div>
+
+          <div id="submitReceipt" class="submit-receipt hidden"></div>
+
+          <div id="smartAlerts" class="smart-alerts"></div>
+
+          <div id="cartItems" class="cart-items">
+            <div class="cart-empty">
+              可從上方「30 秒個人化推薦」一鍵帶入，或直接點選左側三張訂購單的各科書目。
+            </div>
+          </div>
+
+          <div id="cartGifts" class="cart-gifts hidden"></div>
+
+          <div class="cart-summary">
+            <div class="sum-row muted">
+              <span>定價原合計</span>
+              <span id="sumListPrice">NT$0</span>
+            </div>
+            <div class="sum-row savings">
+              <span>團購共省下</span>
+              <span id="sumSavings">NT$0</span>
+            </div>
+            <div class="sum-row total">
+              <span>應繳團訂總計</span>
+              <strong id="sumTotal">NT$0</strong>
+            </div>
+          </div>
+
+          <div class="cart-actions-stack">
+            <button type="button" class="btn-submit-sheet" id="submitOrderBtn">送出班級團購單（寫入試算表）</button>
+            <div class="cart-actions">
+              <button type="button" class="btn-secondary" id="copyOrderBtn">複製清單（傳 LINE）</button>
+              <button type="button" class="btn-secondary" id="printOrderBtn">列印／存 PDF</button>
+            </div>
+          </div>
+          <p class="vendor-foot">
+            合作書局：捷勝升學書局（高雄市左營區華夏路931號｜07-3456633）<br />
+            書局將依學生座號個別開立收費單據與分袋包裝送至各班
+          </p>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Legal & School-Internal Disclaimer Footer -->
+    <footer class="site-footer">
+      <p>
+        <strong>校內使用聲明：</strong>本網頁為陽明國中三年級班級團購選書輔助工具，僅供校內學生與家長討論及試算參考，無任何對外商業販售或線上金流行為。實際訂購品項、團訂價格與贈品均以班級發放之捷勝升學書局紙本訂購單為準；各書規格係依據各出版社公開出版資訊整理，僅供學習選書參考。
+      </p>
+    </footer>
+  </div>
+
+  <!-- Mobile Bottom Sticky Bar -->
+  <div class="mobile-bar" id="mobileBar">
+    <div class="mobile-bar-info" id="mobileBarToggle">
+      <strong id="mobileTotal">NT$0</strong>
+      <span id="mobileCount">已選 0 項・點此查看試算單 ▴</span>
+    </div>
+    <button type="button" class="btn-submit-sheet btn-sm" id="mobileSubmitBtn">送出訂單</button>
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- In-Site Article Reader Modal -->
+  <div class="article-modal hidden" id="articleModal" role="dialog" aria-modal="true" aria-labelledby="artModalTitle">
+    <div class="article-backdrop" id="artBackdrop"></div>
+    <div class="article-dialog">
+      <div class="article-head">
+        <div>
+          <span class="studio-tag" id="artModalBadge"></span>
+          <span class="art-readtime" id="artModalReadTime"></span>
+          <h2 id="artModalTitle"></h2>
+          <p class="muted" id="artModalSub"></p>
+        </div>
+        <button type="button" class="art-close" id="artCloseBtn" aria-label="關閉閱讀視窗">×</button>
+      </div>
+      <div class="article-body" id="artModalBody"></div>
+      <div class="article-foot">
+        <button type="button" class="btn-secondary" id="artCloseFootBtn">關閉返回</button>
+        <button type="button" class="btn-primary" id="artCtaBtn"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Submit Confirmation Modal -->
+  <div class="article-modal hidden" id="submitModal" role="dialog" aria-modal="true" aria-labelledby="subModalTitle">
+    <div class="article-backdrop" id="subBackdrop"></div>
+    <div class="article-dialog submit-dialog">
+      <div class="article-head">
+        <div>
+          <span class="studio-tag">最後確認</span>
+          <h2 id="subModalTitle">確認送出班級團購單</h2>
+          <p class="muted">送出後將自動寫入班級團購試算表；若之前送過，系統會自動以最新這筆覆蓋。</p>
+        </div>
+        <button type="button" class="art-close" id="subCloseBtn" aria-label="關閉確認視窗">×</button>
+      </div>
+      <div class="article-body" id="subModalBody"></div>
+      <div class="article-foot">
+        <button type="button" class="btn-secondary" id="subCancelBtn">返回修改</button>
+        <button type="button" class="btn-submit-sheet" id="subConfirmBtn">確認送出訂單</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Print-only Clean Order Sheet -->
+  <section class="print-sheet" id="printSheet"></section>
+
+  <script src="data/school_books.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>
