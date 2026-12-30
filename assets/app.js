@@ -259,7 +259,6 @@
     const gifts = [];
     const deals = [];
     const upsells = [];
-    const dupWarnings = [];
 
     const h3800 = bySeries["hanlin_3800"] || [];
     const h3800Bundle = h3800.find((x) => x.is_bundle);
@@ -299,35 +298,6 @@
         gifts.push({ series: ser.display_name, gift: ser.bundle_gift });
       }
 
-      // Guardrail 1: same series has both bundle and singles (e.g. from stale storage)
-      if (hasBundle && singles.length > 0) {
-        dupWarnings.push({
-          fixIds: singles.map((x) => x.id),
-          fixLabel: "移除重複單科",
-          text: `重複提醒：「${ser.display_name}」同時勾選了套書與單科（${singles.map((x) => x.subject_label).join("、")}），套書已包含該科！`,
-        });
-      }
-
-      // Guardrail 2: same series has both combined subject (自然/社會) and split volumes (生物/理化/地科/理化地科/歷史/地理/公民)
-      const sciCombined = singles.find((x) => x.subject_label === "自然");
-      const sciSplits = singles.filter((x) => ["生物", "理化", "地科", "理化地科"].includes(x.subject_label));
-      if (sciCombined && sciSplits.length > 0) {
-        dupWarnings.push({
-          fixIds: sciSplits.map((x) => x.id),
-          fixLabel: "保留自然合冊",
-          text: `重複提醒：「${ser.display_name}」同時勾選了「自然」合冊與分冊（${sciSplits.map((x) => x.subject_label).join("、")}），內容已重疊！`,
-        });
-      }
-      const socCombined = singles.find((x) => x.subject_label === "社會");
-      const socSplits = singles.filter((x) => ["歷史", "地理", "公民"].includes(x.subject_label));
-      if (socCombined && socSplits.length > 0) {
-        dupWarnings.push({
-          fixIds: socSplits.map((x) => x.id),
-          fixLabel: "保留社會合冊",
-          text: `重複提醒：「${ser.display_name}」同時勾選了「社會」合冊與分冊（${socSplits.map((x) => x.subject_label).join("、")}），內容已重疊！`,
-        });
-      }
-
       if (bundleItem && !hasBundle && !(sid === "hanlin_3800" && hanlin4DealActive)) {
         const singleSum = singles.reduce((a, b) => a + b.group_price, 0);
         const diffToBundle = bundleItem.group_price - singleSum;
@@ -346,46 +316,6 @@
       }
     });
 
-    // Guardrail 3: same form/tab selected multiple series covering overlapping subjects
-    const formSeriesMap = {};
-    Object.entries(bySeries).forEach(([sid, items]) => {
-      const ser = seriesById[sid];
-      if (!formSeriesMap[ser.tab]) formSeriesMap[ser.tab] = [];
-      const covered = new Set();
-      items.forEach((it) => {
-        if (it.is_bundle) {
-          ["國文", "英文", "數學", "自然", "社會"].forEach((s) => {
-            if (!(sid === "hanlin_3800" && s === "英文")) covered.add(s);
-          });
-        } else {
-          covered.add(it.main_subject);
-        }
-      });
-      formSeriesMap[ser.tab].push({ ser, covered });
-    });
-    const tabNames = {
-      mock: "會考應用題彙編",
-      yearly: "年度式歷屆試題",
-      topic: "主題式歷屆試題",
-    };
-    Object.entries(formSeriesMap).forEach(([tabKey, entries]) => {
-      if (entries.length < 2) return;
-      const subjCount = {};
-      entries.forEach(({ covered }) => {
-        covered.forEach((s) => {
-          subjCount[s] = (subjCount[s] || 0) + 1;
-        });
-      });
-      const overlaps = Object.keys(subjCount).filter((s) => subjCount[s] >= 2);
-      if (overlaps.length > 0) {
-        dupWarnings.push({
-          fixIds: null,
-          fixLabel: "",
-          text: `同類重複選購提醒：您在「${tabNames[tabKey] || tabKey}」同時選了 ${entries.length} 個系列的「${overlaps.join("、")}」，請確認是否真的需要重複購買兩套。`,
-        });
-      }
-    });
-
     return {
       selected,
       totalList,
@@ -395,7 +325,6 @@
       gifts,
       deals,
       upsells,
-      dupWarnings,
     };
   }
 
@@ -403,37 +332,29 @@
     const it = itemsById[itemId];
     if (!it || it.is_disabled) return;
 
+    let switchMsg = "";
     if (state.selectedIds.has(itemId)) {
       state.selectedIds.delete(itemId);
     } else {
       const ser = seriesById[it.series_id];
-      const removedLabels = [];
       if (it.is_bundle) {
-        ser.items.forEach((x) => {
-          if (!x.is_bundle && state.selectedIds.has(x.id)) {
-            state.selectedIds.delete(x.id);
-            removedLabels.push(x.subject_label);
-          }
-        });
-        state.selectedIds.add(itemId);
-        if (removedLabels.length > 0) {
-          showToast(`已改選「${it.subject_label}」，並自動移除同系列重複單科（${removedLabels.join("、")}）`);
+        const removed = ser.items.filter((x) => !x.is_bundle && state.selectedIds.has(x.id));
+        removed.forEach((x) => state.selectedIds.delete(x.id));
+        if (removed.length > 0) {
+          switchMsg = `已自動將「${ser.series_on_form}」已選的 ${removed.length} 本單科改為「${it.subject_label}」，避免重複購買！`;
         }
       } else {
-        ser.items.forEach((x) => {
-          if (x.is_bundle && state.selectedIds.has(x.id)) {
-            state.selectedIds.delete(x.id);
-            removedLabels.push(x.subject_label);
-          }
-        });
-        state.selectedIds.add(itemId);
-        if (removedLabels.length > 0) {
-          showToast(`已改選單科「${it.subject_label}」，並自動取消同系列「${removedLabels.join("、")}」避免重複`);
+        const removedBundle = ser.items.find((x) => x.is_bundle && state.selectedIds.has(x.id));
+        if (removedBundle) {
+          state.selectedIds.delete(removedBundle.id);
+          switchMsg = `已取消「${ser.series_on_form}」的${removedBundle.subject_label}並改選單科（避免與套書重複購買）`;
         }
       }
+      state.selectedIds.add(itemId);
     }
     saveState();
     renderAll();
+    if (switchMsg) showToast(switchMsg);
   }
 
   // Recommendation Engine
@@ -571,85 +492,87 @@
     }
 
     const picked = [];
-    const fallbackNotes = [];
-    const addUnique = (x) => {
-      if (x && !x.is_disabled && !picked.includes(x)) picked.push(x);
-    };
-
+    const notes = [];
     if (subSubjects && subSubjects.size > 0) {
-      const sciSubList = ["生物", "理化", "地科", "理化地科"];
-      const socSubList = ["歷史", "地理", "公民"];
-      const chosenSci = [...subSubjects].filter((s) => sciSubList.includes(s));
-      const chosenSoc = [...subSubjects].filter((s) => socSubList.includes(s));
+      const natSplitRequested = [...subSubjects].filter((s) => ["生物", "理化", "地科", "理化地科"].includes(s));
+      const socSplitRequested = [...subSubjects].filter((s) => ["歷史", "地理", "公民"].includes(s));
 
-      // 1. Core subjects (國文/英文/數學) from mainSubjects
+      // Include non-split main subjects (國/英/數) if checked
       ser.items.forEach((x) => {
-        if (!x.is_bundle && !x.is_disabled && ["國文", "英文", "數學"].includes(x.main_subject) && mainSubjects.has(x.main_subject)) {
-          addUnique(x);
+        if (
+          !x.is_bundle &&
+          !x.is_disabled &&
+          ["國文", "英文", "數學"].includes(x.main_subject) &&
+          mainSubjects.has(x.main_subject)
+        ) {
+          picked.push(x);
         }
       });
 
-      // 2. Science: match exact split volumes first; if unavailable in this series, fall back cleanly without silently dropping
-      if (chosenSci.length > 0) {
-        const missingSci = [];
-        chosenSci.forEach((sub) => {
-          const exact = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === sub);
-          if (exact) {
-            addUnique(exact);
-          } else if ((sub === "理化" || sub === "地科") && ser.items.some((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "理化地科")) {
-            addUnique(ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "理化地科"));
-            fallbackNotes.push(`本系列無「${sub}」獨立冊，已改配「理化地科」`);
-          } else {
-            missingSci.push(sub);
+      // Handle 自然 split subjects cleanly without silent dropping
+      if (natSplitRequested.length > 0) {
+        let matchedNat = false;
+        natSplitRequested.forEach((sub) => {
+          const direct = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === sub);
+          if (direct && !picked.includes(direct)) {
+            picked.push(direct);
+            matchedNat = true;
+          } else if (["理化", "地科"].includes(sub)) {
+            const combo = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "理化地科");
+            if (combo) {
+              if (!picked.includes(combo)) picked.push(combo);
+              matchedNat = true;
+              notes.push(`${sub}收錄於「理化地科」合冊`);
+            }
           }
         });
-        if (missingSci.length > 0) {
-          const sciAll = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "自然");
-          if (sciAll) {
-            // Remove partial science splits in same series if falling back to combined 自然 to avoid overlap
+        // If series doesn't split a requested natural sub-subject (e.g. 金安3900 has no standalone 生物), fall back to 自然合冊 explicitly
+        const hasMissingBio =
+          natSplitRequested.includes("生物") &&
+          !picked.some((x) => x.subject_label === "生物");
+        if (!matchedNat || hasMissingBio) {
+          const natWhole = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "自然");
+          if (natWhole) {
+            // If fallback to full 自然合冊, remove redundant 理化地科 in same series
             for (let i = picked.length - 1; i >= 0; i--) {
-              if (sciSubList.includes(picked[i].subject_label)) picked.splice(i, 1);
+              if (picked[i].subject_label === "理化地科") picked.splice(i, 1);
             }
-            addUnique(sciAll);
-            fallbackNotes.push(`本系列無「${missingSci.join("、")}」單冊，改配「自然」合冊`);
+            if (!picked.includes(natWhole)) picked.push(natWhole);
+            notes.push(`本系列無單獨「生物」分冊，已改配「自然」合冊`);
           }
         }
       } else if (mainSubjects.has("自然")) {
-        const sciAll = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "自然");
-        if (sciAll) addUnique(sciAll);
-        else {
-          ser.items.forEach((x) => {
-            if (!x.is_bundle && !x.is_disabled && x.main_subject === "自然") addUnique(x);
-          });
-        }
+        ser.items.forEach((x) => {
+          if (x.is_bundle || x.is_disabled || x.main_subject !== "自然") return;
+          if (ser.id === "minglin_dna" && ["生物", "理化地科"].includes(x.subject_label)) return;
+          if (ser.id === "jinan_3900" && x.subject_label === "理化地科") return;
+          if (!picked.includes(x)) picked.push(x);
+        });
       }
 
-      // 3. Social: match exact split volumes first; if unavailable, fall back cleanly to combined 社會
-      if (chosenSoc.length > 0) {
-        const missingSoc = [];
-        chosenSoc.forEach((sub) => {
-          const exact = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === sub);
-          if (exact) addUnique(exact);
-          else missingSoc.push(sub);
+      // Handle 社會 split subjects cleanly without silent dropping
+      if (socSplitRequested.length > 0) {
+        let matchedSoc = false;
+        socSplitRequested.forEach((sub) => {
+          const direct = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === sub);
+          if (direct && !picked.includes(direct)) {
+            picked.push(direct);
+            matchedSoc = true;
+          }
         });
-        if (missingSoc.length > 0) {
-          const socAll = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "社會");
-          if (socAll) {
-            for (let i = picked.length - 1; i >= 0; i--) {
-              if (socSubList.includes(picked[i].subject_label)) picked.splice(i, 1);
-            }
-            addUnique(socAll);
-            fallbackNotes.push(`本系列無「${missingSoc.join("、")}」單冊，改配「社會」合冊`);
+        if (!matchedSoc) {
+          const socWhole = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "社會");
+          if (socWhole && !picked.includes(socWhole)) {
+            picked.push(socWhole);
+            notes.push(`本系列社會為合冊販售，已改配「社會」`);
           }
         }
       } else if (mainSubjects.has("社會")) {
-        const socAll = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "社會");
-        if (socAll) addUnique(socAll);
-        else {
-          ser.items.forEach((x) => {
-            if (!x.is_bundle && !x.is_disabled && x.main_subject === "社會") addUnique(x);
-          });
-        }
+        ser.items.forEach((x) => {
+          if (x.is_bundle || x.is_disabled || x.main_subject !== "社會") return;
+          if (ser.id === "minglin_dna" && ["歷史", "地理", "公民"].includes(x.subject_label)) return;
+          if (!picked.includes(x)) picked.push(x);
+        });
       }
     } else {
       ser.items.forEach((x) => {
@@ -657,7 +580,7 @@
         if (mainSubjects.has(x.main_subject)) {
           if (ser.id === "minglin_dna" && ["生物", "理化地科", "歷史", "地理", "公民"].includes(x.subject_label)) return;
           if (ser.id === "jinan_3900" && x.subject_label === "理化地科") return;
-          addUnique(x);
+          picked.push(x);
         }
       });
     }
@@ -669,7 +592,7 @@
         price: bundle.group_price,
         label: `${bundle.subject_label}（比單買更省！）`,
         giftNote: ser.bundle_gift && ser.bundle_gift !== "無" ? `附贈：${ser.bundle_gift}` : "",
-        fallbackNote: "",
+        extraNote: "",
       };
     }
 
@@ -678,7 +601,7 @@
       price: sum,
       label: picked.map((x) => x.subject_label).join("、") || "請於下方完整勾選區細選",
       giftNote: "",
-      fallbackNote: fallbackNotes.join("；"),
+      extraNote: [...new Set(notes)].join("；"),
     };
   }
 
@@ -686,22 +609,22 @@
     const board = document.getElementById("recBoard");
     const clock = getExamClock();
     const recs = computeRecommendations();
+
+    // Build accurate subject summary reflecting split sub-subjects when enabled
     const { subjects, splitMode, subSubjects } = state.wizard;
     let subjsText = "";
     if (splitMode && subSubjects.size > 0) {
-      const sciSubList = ["生物", "理化", "地科", "理化地科"];
-      const socSubList = ["歷史", "地理", "公民"];
-      const chosenSci = [...subSubjects].filter((s) => sciSubList.includes(s));
-      const chosenSoc = [...subSubjects].filter((s) => socSubList.includes(s));
-      const parts = ["國文", "英文", "數學"].filter((s) => subjects.has(s));
-      if (chosenSci.length > 0) parts.push(`自然(${chosenSci.join("、")})`);
-      else if (subjects.has("自然")) parts.push("自然");
-      if (chosenSoc.length > 0) parts.push(`社會(${chosenSoc.join("、")})`);
-      else if (subjects.has("社會")) parts.push("社會");
-      subjsText = parts.join("・") || "尚未選科目";
+      const hasNatSplit = [...subSubjects].some((s) => ["生物", "理化", "地科", "理化地科"].includes(s));
+      const hasSocSplit = [...subSubjects].some((s) => ["歷史", "地理", "公民"].includes(s));
+      const baseParts = [...subjects].filter(
+        (s) => !(s === "自然" && hasNatSplit) && !(s === "社會" && hasSocSplit)
+      );
+      const splitParts = [...subSubjects];
+      subjsText = [...baseParts, ...splitParts].join("・") || "尚未選科目";
     } else {
       subjsText = [...subjects].join("・") || "尚未選科目";
     }
+
     const estTotal = recs.reduce((a, b) => a + b.price, 0);
     const allRecIds = recs.flatMap((r) => r.items.map((x) => x.id));
 
@@ -710,12 +633,12 @@
         <div class="rec-board-title">專屬團購建議單</div>
         <div class="rec-board-meta">
           <div>${clock.todayStr}｜倒數 ${clock.daysLeft} 天</div>
-          <div>陽明國中三年級</div>
+          <div>截止日：2027/1/13</div>
         </div>
       </div>
 
       <div class="rec-summary-strip">
-        科目：${subjsText}　｜　段考區間 ${state.wizard.level}
+        需求科目：${subjsText}　｜　段考區間 ${state.wizard.level}
       </div>
 
       ${
@@ -733,7 +656,7 @@
                     <span class="rec-role-pill">${r.tabLabel}</span>
                     <div class="rec-row-name">${r.series.display_name}</div>
                     <div class="rec-row-sub"><strong>配置：</strong>${r.label}</div>
-                    ${r.fallbackNote ? `<div class="rec-row-note">ℹ️ ${r.fallbackNote}</div>` : ""}
+                    ${r.extraNote ? `<div class="rec-row-sub" style="color:var(--gold-dark);font-weight:700;">※ ${r.extraNote}</div>` : ""}
                     <div class="rec-row-sub">${r.reason}</div>
                   </div>
                   <div class="rec-row-price">
@@ -904,7 +827,7 @@
         <span>${title}</span>
         <span>${open ? "收合 ▴" : "展開比較 ▾"}</span>
       </button>
-      ${open ? `<div class="scroll-hint">← 左右滑動查看完整比較表 →</div>${tableHtml}` : ""}
+      ${open ? tableHtml : ""}
     `;
     document.getElementById("compToggleBtn").addEventListener("click", () => {
       state.compOpen[state.activeTab] = !state.compOpen[state.activeTab];
@@ -986,9 +909,9 @@
                   <span class="vol-subnote">
                     ${
                       it.is_disabled
-                        ? "學校拆為早自習考本"
+                        ? "學校早自習已拆分"
                         : it.is_bundle
-                        ? `套書省 ${saveAmt} 元`
+                        ? `比單冊定價省 ${saveAmt} 元`
                         : `省 ${saveAmt} 元`
                     }
                   </span>
@@ -1017,16 +940,6 @@
 
     const alertsEl = document.getElementById("smartAlerts");
     alertsEl.innerHTML =
-      p.dupWarnings
-        .map(
-          (w, idx) => `
-        <div class="alert-box warn">
-          <span>⚠️ ${w.text}</span>
-          ${w.fixIds ? `<button type="button" class="btn-warn" data-dupfix="${idx}">${w.fixLabel}</button>` : ""}
-        </div>
-      `
-        )
-        .join("") +
       p.deals.map((d) => `<div class="alert-box deal">🎉 ${d.text}</div>`).join("") +
       p.upsells
         .map(
@@ -1038,18 +951,6 @@
       `
         )
         .join("");
-
-    alertsEl.querySelectorAll(".btn-warn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const w = p.dupWarnings[Number(btn.dataset.dupfix)];
-        if (w && w.fixIds) {
-          w.fixIds.forEach((id) => state.selectedIds.delete(id));
-          saveState();
-          renderAll();
-          showToast("已自動移除重複項目！");
-        }
-      });
-    });
 
     alertsEl.querySelectorAll(".btn-upsell").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -1154,7 +1055,7 @@
     const warnHtml = !hasEndpoint
       ? `<div class="submit-warn">
           <strong>⚙️ 尚未設定試算表收單網址（GAS Endpoint）</strong><br />
-          請依 <code>gas/部署教學.md</code> 部署 Apps Script，並將 <code>/exec</code> 網址貼入 <code>assets/app.js</code> 第 5 行的 <code>endpointUrl</code> 即可啟用線上送單。
+          請依 <code>gas/部署教學.md</code> 部署 Apps Script，並將 <code>/exec</code> 網址貼入 <code>assets/app.js</code> 的 <code>endpointUrl</code>。
         </div>`
       : "";
 
@@ -1163,7 +1064,6 @@
       <div class="submit-info-bar">
         陽明國中 3 年 ${cls} 班　${seat} 號　${name}
       </div>
-      ${p.dupWarnings.map((w) => `<div class="alert-box warn" style="margin-bottom:8px;">⚠️ ${w.text}</div>`).join("")}
       <ul class="submit-list">
         ${p.selected
           .map(
@@ -1180,8 +1080,8 @@
               .join("")}</ul></div>`
           : ""
       }
-      <div class="submit-pay-note">
-        📅 收單截止日：<strong>2027/1/13（三）</strong>｜💰 <strong>送單時免先繳費，等書局開立個人收費單據後再繳費。</strong>
+      <div class="deadline-pill" style="margin-top:8px;">
+        📅 收單截止：<strong>2027/1/13</strong>｜現在免繳費，等書局開立個人收費單後再依單繳費
       </div>
       <div style="text-align:right;font-size:16px;font-weight:800;color:var(--navy-dark);">
         共 ${p.selected.length} 項｜應繳團訂總計：<span style="font-size:22px;">${fmtNTD(p.totalGroup)}</span>
