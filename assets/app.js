@@ -259,6 +259,7 @@
     const gifts = [];
     const deals = [];
     const upsells = [];
+    const dupWarnings = [];
 
     const h3800 = bySeries["hanlin_3800"] || [];
     const h3800Bundle = h3800.find((x) => x.is_bundle);
@@ -298,6 +299,35 @@
         gifts.push({ series: ser.display_name, gift: ser.bundle_gift });
       }
 
+      // Guardrail 1: same series has both bundle and singles (e.g. from stale storage)
+      if (hasBundle && singles.length > 0) {
+        dupWarnings.push({
+          fixIds: singles.map((x) => x.id),
+          fixLabel: "移除重複單科",
+          text: `重複提醒：「${ser.display_name}」同時勾選了套書與單科（${singles.map((x) => x.subject_label).join("、")}），套書已包含該科！`,
+        });
+      }
+
+      // Guardrail 2: same series has both combined subject (自然/社會) and split volumes (生物/理化/地科/理化地科/歷史/地理/公民)
+      const sciCombined = singles.find((x) => x.subject_label === "自然");
+      const sciSplits = singles.filter((x) => ["生物", "理化", "地科", "理化地科"].includes(x.subject_label));
+      if (sciCombined && sciSplits.length > 0) {
+        dupWarnings.push({
+          fixIds: sciSplits.map((x) => x.id),
+          fixLabel: "保留自然合冊",
+          text: `重複提醒：「${ser.display_name}」同時勾選了「自然」合冊與分冊（${sciSplits.map((x) => x.subject_label).join("、")}），內容已重疊！`,
+        });
+      }
+      const socCombined = singles.find((x) => x.subject_label === "社會");
+      const socSplits = singles.filter((x) => ["歷史", "地理", "公民"].includes(x.subject_label));
+      if (socCombined && socSplits.length > 0) {
+        dupWarnings.push({
+          fixIds: socSplits.map((x) => x.id),
+          fixLabel: "保留社會合冊",
+          text: `重複提醒：「${ser.display_name}」同時勾選了「社會」合冊與分冊（${socSplits.map((x) => x.subject_label).join("、")}），內容已重疊！`,
+        });
+      }
+
       if (bundleItem && !hasBundle && !(sid === "hanlin_3800" && hanlin4DealActive)) {
         const singleSum = singles.reduce((a, b) => a + b.group_price, 0);
         const diffToBundle = bundleItem.group_price - singleSum;
@@ -316,6 +346,46 @@
       }
     });
 
+    // Guardrail 3: same form/tab selected multiple series covering overlapping subjects
+    const formSeriesMap = {};
+    Object.entries(bySeries).forEach(([sid, items]) => {
+      const ser = seriesById[sid];
+      if (!formSeriesMap[ser.tab]) formSeriesMap[ser.tab] = [];
+      const covered = new Set();
+      items.forEach((it) => {
+        if (it.is_bundle) {
+          ["國文", "英文", "數學", "自然", "社會"].forEach((s) => {
+            if (!(sid === "hanlin_3800" && s === "英文")) covered.add(s);
+          });
+        } else {
+          covered.add(it.main_subject);
+        }
+      });
+      formSeriesMap[ser.tab].push({ ser, covered });
+    });
+    const tabNames = {
+      mock: "會考應用題彙編",
+      yearly: "年度式歷屆試題",
+      topic: "主題式歷屆試題",
+    };
+    Object.entries(formSeriesMap).forEach(([tabKey, entries]) => {
+      if (entries.length < 2) return;
+      const subjCount = {};
+      entries.forEach(({ covered }) => {
+        covered.forEach((s) => {
+          subjCount[s] = (subjCount[s] || 0) + 1;
+        });
+      });
+      const overlaps = Object.keys(subjCount).filter((s) => subjCount[s] >= 2);
+      if (overlaps.length > 0) {
+        dupWarnings.push({
+          fixIds: null,
+          fixLabel: "",
+          text: `同類重複選購提醒：您在「${tabNames[tabKey] || tabKey}」同時選了 ${entries.length} 個系列的「${overlaps.join("、")}」，請確認是否真的需要重複購買兩套。`,
+        });
+      }
+    });
+
     return {
       selected,
       totalList,
@@ -325,6 +395,7 @@
       gifts,
       deals,
       upsells,
+      dupWarnings,
     };
   }
 
@@ -336,16 +407,30 @@
       state.selectedIds.delete(itemId);
     } else {
       const ser = seriesById[it.series_id];
+      const removedLabels = [];
       if (it.is_bundle) {
         ser.items.forEach((x) => {
-          if (!x.is_bundle) state.selectedIds.delete(x.id);
+          if (!x.is_bundle && state.selectedIds.has(x.id)) {
+            state.selectedIds.delete(x.id);
+            removedLabels.push(x.subject_label);
+          }
         });
+        state.selectedIds.add(itemId);
+        if (removedLabels.length > 0) {
+          showToast(`已改選「${it.subject_label}」，並自動移除同系列重複單科（${removedLabels.join("、")}）`);
+        }
       } else {
         ser.items.forEach((x) => {
-          if (x.is_bundle) state.selectedIds.delete(x.id);
+          if (x.is_bundle && state.selectedIds.has(x.id)) {
+            state.selectedIds.delete(x.id);
+            removedLabels.push(x.subject_label);
+          }
         });
+        state.selectedIds.add(itemId);
+        if (removedLabels.length > 0) {
+          showToast(`已改選單科「${it.subject_label}」，並自動取消同系列「${removedLabels.join("、")}」避免重複`);
+        }
       }
-      state.selectedIds.add(itemId);
     }
     saveState();
     renderAll();
@@ -486,28 +571,93 @@
     }
 
     const picked = [];
+    const fallbackNotes = [];
+    const addUnique = (x) => {
+      if (x && !x.is_disabled && !picked.includes(x)) picked.push(x);
+    };
+
     if (subSubjects && subSubjects.size > 0) {
+      const sciSubList = ["生物", "理化", "地科", "理化地科"];
+      const socSubList = ["歷史", "地理", "公民"];
+      const chosenSci = [...subSubjects].filter((s) => sciSubList.includes(s));
+      const chosenSoc = [...subSubjects].filter((s) => socSubList.includes(s));
+
+      // 1. Core subjects (國文/英文/數學) from mainSubjects
       ser.items.forEach((x) => {
-        if (!x.is_bundle && !x.is_disabled && subSubjects.has(x.subject_label)) picked.push(x);
-      });
-      ser.items.forEach((x) => {
-        if (
-          !x.is_bundle &&
-          !x.is_disabled &&
-          ["國文", "英文", "數學"].includes(x.main_subject) &&
-          mainSubjects.has(x.main_subject) &&
-          !picked.includes(x)
-        ) {
-          picked.push(x);
+        if (!x.is_bundle && !x.is_disabled && ["國文", "英文", "數學"].includes(x.main_subject) && mainSubjects.has(x.main_subject)) {
+          addUnique(x);
         }
       });
+
+      // 2. Science: match exact split volumes first; if unavailable in this series, fall back cleanly without silently dropping
+      if (chosenSci.length > 0) {
+        const missingSci = [];
+        chosenSci.forEach((sub) => {
+          const exact = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === sub);
+          if (exact) {
+            addUnique(exact);
+          } else if ((sub === "理化" || sub === "地科") && ser.items.some((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "理化地科")) {
+            addUnique(ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "理化地科"));
+            fallbackNotes.push(`本系列無「${sub}」獨立冊，已改配「理化地科」`);
+          } else {
+            missingSci.push(sub);
+          }
+        });
+        if (missingSci.length > 0) {
+          const sciAll = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "自然");
+          if (sciAll) {
+            // Remove partial science splits in same series if falling back to combined 自然 to avoid overlap
+            for (let i = picked.length - 1; i >= 0; i--) {
+              if (sciSubList.includes(picked[i].subject_label)) picked.splice(i, 1);
+            }
+            addUnique(sciAll);
+            fallbackNotes.push(`本系列無「${missingSci.join("、")}」單冊，改配「自然」合冊`);
+          }
+        }
+      } else if (mainSubjects.has("自然")) {
+        const sciAll = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "自然");
+        if (sciAll) addUnique(sciAll);
+        else {
+          ser.items.forEach((x) => {
+            if (!x.is_bundle && !x.is_disabled && x.main_subject === "自然") addUnique(x);
+          });
+        }
+      }
+
+      // 3. Social: match exact split volumes first; if unavailable, fall back cleanly to combined 社會
+      if (chosenSoc.length > 0) {
+        const missingSoc = [];
+        chosenSoc.forEach((sub) => {
+          const exact = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === sub);
+          if (exact) addUnique(exact);
+          else missingSoc.push(sub);
+        });
+        if (missingSoc.length > 0) {
+          const socAll = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "社會");
+          if (socAll) {
+            for (let i = picked.length - 1; i >= 0; i--) {
+              if (socSubList.includes(picked[i].subject_label)) picked.splice(i, 1);
+            }
+            addUnique(socAll);
+            fallbackNotes.push(`本系列無「${missingSoc.join("、")}」單冊，改配「社會」合冊`);
+          }
+        }
+      } else if (mainSubjects.has("社會")) {
+        const socAll = ser.items.find((x) => !x.is_bundle && !x.is_disabled && x.subject_label === "社會");
+        if (socAll) addUnique(socAll);
+        else {
+          ser.items.forEach((x) => {
+            if (!x.is_bundle && !x.is_disabled && x.main_subject === "社會") addUnique(x);
+          });
+        }
+      }
     } else {
       ser.items.forEach((x) => {
         if (x.is_bundle || x.is_disabled) return;
         if (mainSubjects.has(x.main_subject)) {
           if (ser.id === "minglin_dna" && ["生物", "理化地科", "歷史", "地理", "公民"].includes(x.subject_label)) return;
           if (ser.id === "jinan_3900" && x.subject_label === "理化地科") return;
-          picked.push(x);
+          addUnique(x);
         }
       });
     }
@@ -519,6 +669,7 @@
         price: bundle.group_price,
         label: `${bundle.subject_label}（比單買更省！）`,
         giftNote: ser.bundle_gift && ser.bundle_gift !== "無" ? `附贈：${ser.bundle_gift}` : "",
+        fallbackNote: "",
       };
     }
 
@@ -527,6 +678,7 @@
       price: sum,
       label: picked.map((x) => x.subject_label).join("、") || "請於下方完整勾選區細選",
       giftNote: "",
+      fallbackNote: fallbackNotes.join("；"),
     };
   }
 
@@ -534,7 +686,22 @@
     const board = document.getElementById("recBoard");
     const clock = getExamClock();
     const recs = computeRecommendations();
-    const subjsText = [...state.wizard.subjects].join("・") || "尚未選科目";
+    const { subjects, splitMode, subSubjects } = state.wizard;
+    let subjsText = "";
+    if (splitMode && subSubjects.size > 0) {
+      const sciSubList = ["生物", "理化", "地科", "理化地科"];
+      const socSubList = ["歷史", "地理", "公民"];
+      const chosenSci = [...subSubjects].filter((s) => sciSubList.includes(s));
+      const chosenSoc = [...subSubjects].filter((s) => socSubList.includes(s));
+      const parts = ["國文", "英文", "數學"].filter((s) => subjects.has(s));
+      if (chosenSci.length > 0) parts.push(`自然(${chosenSci.join("、")})`);
+      else if (subjects.has("自然")) parts.push("自然");
+      if (chosenSoc.length > 0) parts.push(`社會(${chosenSoc.join("、")})`);
+      else if (subjects.has("社會")) parts.push("社會");
+      subjsText = parts.join("・") || "尚未選科目";
+    } else {
+      subjsText = [...subjects].join("・") || "尚未選科目";
+    }
     const estTotal = recs.reduce((a, b) => a + b.price, 0);
     const allRecIds = recs.flatMap((r) => r.items.map((x) => x.id));
 
@@ -566,6 +733,7 @@
                     <span class="rec-role-pill">${r.tabLabel}</span>
                     <div class="rec-row-name">${r.series.display_name}</div>
                     <div class="rec-row-sub"><strong>配置：</strong>${r.label}</div>
+                    ${r.fallbackNote ? `<div class="rec-row-note">ℹ️ ${r.fallbackNote}</div>` : ""}
                     <div class="rec-row-sub">${r.reason}</div>
                   </div>
                   <div class="rec-row-price">
@@ -736,7 +904,7 @@
         <span>${title}</span>
         <span>${open ? "收合 ▴" : "展開比較 ▾"}</span>
       </button>
-      ${open ? tableHtml : ""}
+      ${open ? `<div class="scroll-hint">← 左右滑動查看完整比較表 →</div>${tableHtml}` : ""}
     `;
     document.getElementById("compToggleBtn").addEventListener("click", () => {
       state.compOpen[state.activeTab] = !state.compOpen[state.activeTab];
@@ -818,7 +986,7 @@
                   <span class="vol-subnote">
                     ${
                       it.is_disabled
-                        ? "訂購單畫斜線"
+                        ? "學校拆為早自習考本"
                         : it.is_bundle
                         ? `套書省 ${saveAmt} 元`
                         : `省 ${saveAmt} 元`
@@ -849,6 +1017,16 @@
 
     const alertsEl = document.getElementById("smartAlerts");
     alertsEl.innerHTML =
+      p.dupWarnings
+        .map(
+          (w, idx) => `
+        <div class="alert-box warn">
+          <span>⚠️ ${w.text}</span>
+          ${w.fixIds ? `<button type="button" class="btn-warn" data-dupfix="${idx}">${w.fixLabel}</button>` : ""}
+        </div>
+      `
+        )
+        .join("") +
       p.deals.map((d) => `<div class="alert-box deal">🎉 ${d.text}</div>`).join("") +
       p.upsells
         .map(
@@ -860,6 +1038,18 @@
       `
         )
         .join("");
+
+    alertsEl.querySelectorAll(".btn-warn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const w = p.dupWarnings[Number(btn.dataset.dupfix)];
+        if (w && w.fixIds) {
+          w.fixIds.forEach((id) => state.selectedIds.delete(id));
+          saveState();
+          renderAll();
+          showToast("已自動移除重複項目！");
+        }
+      });
+    });
 
     alertsEl.querySelectorAll(".btn-upsell").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -964,7 +1154,7 @@
     const warnHtml = !hasEndpoint
       ? `<div class="submit-warn">
           <strong>⚙️ 尚未設定試算表收單網址（GAS Endpoint）</strong><br />
-          請依 <code>gas/部署教學.md</code> 部署 Apps Script，並將 <code>/exec</code> 網址貼入 <code>assets/app.js</code> 第 5 行的 <code>endpointUrl</code> 即可啟用線上送單。目前可先使用「複製清單（傳 LINE）」或「列印／存 PDF」。
+          請依 <code>gas/部署教學.md</code> 部署 Apps Script，並將 <code>/exec</code> 網址貼入 <code>assets/app.js</code> 第 5 行的 <code>endpointUrl</code> 即可啟用線上送單。
         </div>`
       : "";
 
@@ -973,6 +1163,7 @@
       <div class="submit-info-bar">
         陽明國中 3 年 ${cls} 班　${seat} 號　${name}
       </div>
+      ${p.dupWarnings.map((w) => `<div class="alert-box warn" style="margin-bottom:8px;">⚠️ ${w.text}</div>`).join("")}
       <ul class="submit-list">
         ${p.selected
           .map(
@@ -989,6 +1180,9 @@
               .join("")}</ul></div>`
           : ""
       }
+      <div class="submit-pay-note">
+        📅 收單截止日：<strong>2027/1/13（三）</strong>｜💰 <strong>送單時免先繳費，等書局開立個人收費單據後再繳費。</strong>
+      </div>
       <div style="text-align:right;font-size:16px;font-weight:800;color:var(--navy-dark);">
         共 ${p.selected.length} 項｜應繳團訂總計：<span style="font-size:22px;">${fmtNTD(p.totalGroup)}</span>
       </div>
@@ -1072,122 +1266,6 @@
       confirmBtn.textContent = "重新送出訂單";
       showToast(`送出失敗：${err.message || "請確認網路或 GAS 部署權限"}`);
     }
-  }
-
-  function buildOrderText() {
-    const p = computePricing();
-    if (p.selected.length === 0) return "";
-    const { cls, seat, name } = state.student;
-    const header = `【陽明國中 116 會考班級團購確認單】\n班級：3年${cls || "__"}班　座號：${seat || "__"}號${name ? `　姓名：${name}` : ""}`;
-    const formOrder = [
-      "會考應用題彙編 班級訂購單",
-      "116 年度式 歷屆試題 班級訂購單",
-      "116 主題式 歷屆試題 班級訂購單",
-    ];
-    const sections = formOrder
-      .map((fname) => {
-        const group = p.selected.filter((x) => x.form_title === fname);
-        if (!group.length) return null;
-        const lines = group.map(
-          (it) => `  - ${it.series_on_form}【${it.subject_label}】 ${fmtNTD(it.group_price)}`
-        );
-        return `■ ${fname}\n${lines.join("\n")}`;
-      })
-      .filter(Boolean);
-
-    const dealLines = p.deals.map((d) => `★ ${d.text}`);
-    const giftLines = p.gifts.length
-      ? ["🎁 套書贈品：", ...p.gifts.map((g) => `  - ${g.series}：${g.gift}`)]
-      : [];
-
-    return [
-      header,
-      "--------------------------------",
-      ...sections,
-      ...(dealLines.length ? ["", ...dealLines] : []),
-      ...(giftLines.length ? ["", ...giftLines] : []),
-      "--------------------------------",
-      `團訂總計：${fmtNTD(p.totalGroup)}（原定價 ${fmtNTD(p.totalList)}，共省 ${fmtNTD(p.totalSavings)}）`,
-      `書局：捷勝升學書局（07-3456633）`,
-    ].join("\n");
-  }
-
-  function copyOrder() {
-    const text = buildOrderText();
-    if (!text) {
-      showToast("還沒選書喔！先勾選要買的書籍再複製");
-      return;
-    }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard
-        .writeText(text)
-        .then(() => showToast("已複製訂購清單！可直接貼到 LINE"))
-        .catch(() => fallbackCopy(text));
-    } else {
-      fallbackCopy(text);
-    }
-  }
-
-  function fallbackCopy(text) {
-    const ta = document.createElement("textarea");
-    ta.value = text;
-    document.body.appendChild(ta);
-    ta.select();
-    document.execCommand("copy");
-    ta.remove();
-    showToast("已複製訂購清單！可直接貼到 LINE");
-  }
-
-  function printOrder() {
-    const p = computePricing();
-    if (p.selected.length === 0) {
-      showToast("還沒選書喔！先勾選要買的書籍再列印");
-      return;
-    }
-    const { cls, seat, name } = state.student;
-    const sheet = document.getElementById("printSheet");
-    sheet.innerHTML = `
-      <h1>陽明國中三年級 116 會考班級團購確認單</h1>
-      <div class="print-meta">
-        <span>班級：3 年 ${cls || "____"} 班　座號：${seat || "____"} 號　姓名：${name || "________"}</span>
-        <span>書局：捷勝升學書局（07-3456633）</span>
-      </div>
-      <table class="print-table">
-        <thead>
-          <tr><th>所屬訂購單</th><th>出版社／系列</th><th>科目／套書</th><th>定價</th><th>團訂價</th></tr>
-        </thead>
-        <tbody>
-          ${p.selected
-            .map(
-              (it) => `
-            <tr>
-              <td>${it.form_title}</td>
-              <td>${it.series_on_form}</td>
-              <td>${it.subject_label}</td>
-              <td>${fmtNTD(it.list_price)}</td>
-              <td><strong>${fmtNTD(it.group_price)}</strong></td>
-            </tr>
-          `
-            )
-            .join("")}
-        </tbody>
-      </table>
-      ${p.deals.map((d) => `<p><strong>★ ${d.text}</strong></p>`).join("")}
-      ${
-        p.gifts.length
-          ? `<p><strong>套書贈品：</strong>${p.gifts.map((g) => `${g.series}（${g.gift}）`).join("；")}</p>`
-          : ""
-      }
-      <p style="font-size:16px;text-align:right;">
-        定價原計 ${fmtNTD(p.totalList)} ／ 團購省下 ${fmtNTD(p.totalSavings)} ／ <strong>應繳總計：${fmtNTD(p.totalGroup)}</strong>
-      </p>
-      <div class="print-sign">
-        <span>學生簽名：________________</span>
-        <span>家長簽名：________________</span>
-        <span>日期：2026 / ____ / ____</span>
-      </div>
-    `;
-    window.print();
   }
 
   function renderFaqsAndReading() {
@@ -1393,10 +1471,8 @@
       renderAll();
       showToast("已清空試算單");
     });
-    document.getElementById("copyOrderBtn").addEventListener("click", copyOrder);
     document.getElementById("submitOrderBtn").addEventListener("click", openSubmitModal);
     document.getElementById("mobileSubmitBtn").addEventListener("click", openSubmitModal);
-    document.getElementById("printOrderBtn").addEventListener("click", printOrder);
     document.getElementById("mobileBarToggle").addEventListener("click", () => {
       document.getElementById("cartCol").scrollIntoView({ behavior: "smooth" });
     });
